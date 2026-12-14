@@ -1,0 +1,80 @@
+# Gaussian inference with the selected BraTS parameters; saves every batch.
+defaults:
+- _self_
+device: cuda
+seed: 11
+variance_config: ${hydra:runtime.cwd}/src/configs/experiments/train_variance_brats.yaml
+variance_checkpoint: ${paths.checkpoint_root}/variance.pt
+use_ema: true
+frozen_config: ${hydra:runtime.cwd}/src/configs/experiments/frozen_edm_brats.yaml
+frozen_checkpoint: ${paths.checkpoint_root}/edm.pt
+cache_dir: ${paths.test_cache}
+run_name: gaussian
+hydra:
+  run:
+    dir: ${paths.output_root}/inference/${run_name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+data:
+  data_test:
+    _target_: data.dataset.MemmapSliceDataset
+    cache_dir: ${cache_dir}
+dataloader:
+  test_loader:
+    _target_: torch.utils.data.DataLoader
+    _partial_: true
+    batch_size: 8
+    num_workers: 0
+    shuffle: false
+    drop_last: false
+predictor:
+  _target_: models.dps_uad.predictor.predictor_binary_gauss_rt.EDMHybridBinaryDiffusionPredictor
+  model:
+    _target_: utils.checkpoints.load_variance_model
+    cfg_path: ${variance_config}
+    checkpoint_path: ${variance_checkpoint}
+    device: ${device}
+    use_ema: ${use_ema}
+    seed: ${seed}
+    frozen_config: ${frozen_config}
+    frozen_checkpoint: ${frozen_checkpoint}
+  predictor_config:
+    input_key: image
+    device: ${device}
+    tau_in: 0.01
+    lambda_area: 0.0
+    lambda_perimeter: 3.0
+    tau_out: 1.0
+    r_t_coefficient: 1.0
+    variance_condition_on_reconstruction: false
+    num_steps: 120
+    time_sampling: edm
+    start_ratio: 0.4
+    mean_field_sweeps: 100
+    mean_field_tolerance: 1.0e-07
+    inference_dtype: float64
+wrapper:
+  _target_: data.wrappers.DefaultDataWrapper
+  device: ${device}
+  seg_key: null
+  seg_binary: false
+  seg_threshold: 0
+metrics: {}
+saver:
+  _target_: utils.saver_handlers.SaverHandler
+  output_dir: ${tester.output_dir}/maps
+  save_every: 1
+  save_indices: null
+  name_map: null
+tester:
+  _target_: testers.Tester
+  _partial_: true
+  output_dir: ${hydra:run.dir}
+  test_config:
+    device: ${device}
+    timing_warmup_batches: 1
+paths:
+  data_root: ${oc.env:DATA_ROOT,./data}
+  checkpoint_root: ${oc.env:CHECKPOINT_ROOT,./checkpoints}
+  output_root: ${oc.env:OUTPUT_ROOT,./outputs}
+  test_cache: ${paths.data_root}/test

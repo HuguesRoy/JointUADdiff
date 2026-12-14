@@ -1,0 +1,26 @@
+# EDM architecture for the supplied single-channel BraTS configuration.
+model:
+  schedule:
+    _target_: base_models.models.sde.var_schedule.EDMSchedule
+    P_mean: -1.2
+    P_std: 1.2
+    sigma_min: 0.002
+    sigma_max: 80
+    sigma_data: 0.5
+    rho: 7
+  network:
+    _target_: models.dps_uad.model.networks.Unet
+    dim: 128
+    init_dim: null
+    out_dim: null
+    dim_mults:
+    - 1
+    - 2
+    - 4
+    channels: 1
+    self_condition: false
+    resnet_block_groups: 4
+    n_block_klass: 2
+  _target_: base_models.models.sde.model.SDE
+  model_config:
+    loss_type: edm_loss

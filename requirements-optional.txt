@@ -1,0 +1,7 @@
+# Additional modules for ClinicaDL preprocessing and alternate models.
+clinicadl==2.0.0rc1
+torchio==0.20.19
+nibabel==5.3.2
+lpips==0.1.4
+# Optional experiment tracking callback (disabled in the supplied configs).
+wandb

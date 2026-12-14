@@ -1,0 +1,123 @@
+# EDM training on normal images. No pretrained checkpoint is needed.
+callbacks:
+  model_checkpoint:
+    _target_: callbacks.CheckpointCallback
+    output_dir: ${trainer.output_dir}
+    every_n_epochs: 10
+    save_best_only: false
+    resume_from: null
+  logger:
+    _target_: callbacks.LoggerCallback
+    output_dir: ${trainer.output_dir}
+    filename: train_log.csv
+model:
+  schedule:
+    _target_: base_models.models.sde.var_schedule.EDMSchedule
+    P_mean: -1.2
+    P_std: 1.2
+    sigma_min: 0.002
+    sigma_max: 80
+    sigma_data: 0.5
+    rho: 7
+  network:
+    _target_: models.dps_uad.model.networks.Unet
+    dim: 128
+    init_dim: null
+    out_dim: null
+    dim_mults:
+    - 1
+    - 2
+    - 4
+    channels: 1
+    self_condition: false
+    resnet_block_groups: 4
+    n_block_klass: 2
+  _target_: base_models.models.sde.model.SDE
+  model_config:
+    loss_type: edm_loss
+trainer:
+  _target_: trainers.Trainer
+  _partial_: true
+  output_dir: ${hydra:run.dir}
+  train_config:
+    n_epoch: 200
+    clip_grad_norm: 1.0
+    eval_patience: 10
+    start_epoch: 0
+    accumulate_grad_batches: 1
+    use_amp: true
+    use_tqdm: true
+data:
+  data_train:
+    _target_: data.dataset.MemmapSliceDataset
+    cache_dir: ${paths.train_cache}
+  data_val:
+    _target_: data.dataset.MemmapSliceDataset
+    cache_dir: ${paths.val_cache}
+dataloader:
+  train_loader:
+    _partial_: true
+    _target_: torch.utils.data.DataLoader
+    batch_size: 64
+    prefetch_factor: 2
+    num_workers: 8
+    shuffle: true
+    pin_memory: true
+    drop_last: false
+    persistent_workers: true
+  val_loader:
+    _partial_: true
+    _target_: torch.utils.data.DataLoader
+    batch_size: 30
+    prefetch_factor: 4
+    num_workers: 10
+    shuffle: false
+    pin_memory: true
+    drop_last: false
+  test_loader:
+    _partial_: true
+    _target_: torch.utils.data.DataLoader
+    batch_size: 10
+    prefetch_factor: 4
+    num_workers: 10
+    shuffle: false
+    pin_memory: true
+    drop_last: false
+optimizer:
+  _target_: torch.optim.AdamW
+  _partial_: true
+  lr: 0.0002
+  weight_decay: 0.0001
+  betas:
+  - 0.9
+  - 0.999
+wrapper:
+  _target_: data.wrappers.DefaultDataWrapper
+  device: ${device}
+  image_key: image
+  mask_key: null
+  seg_key: null
+  label_key: null
+ema:
+  _target_: utils.EMA
+  mu: 0.999
+  update_buffers: true
+log_dir: ${trainer.output_dir}/logs
+device: cuda
+distributed:
+  enabled: false
+  backend: nccl
+  init_method: env://
+  find_unused_parameters: false
+  broadcast_buffers: true
+hydra:
+  run:
+    dir: ${paths.output_root}/training/edm/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+paths:
+  data_root: ${oc.env:DATA_ROOT,./data}
+  checkpoint_root: ${oc.env:CHECKPOINT_ROOT,./checkpoints}
+  output_root: ${oc.env:OUTPUT_ROOT,./outputs}
+  train_cache: ${paths.data_root}/train
+  val_cache: ${paths.data_root}/validation
